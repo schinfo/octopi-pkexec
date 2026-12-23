@@ -817,12 +817,12 @@ bool MainWindow::isInternetAvailable()
 }
 
 /*
- * Checks if we have "octopi-sudo" utility available...
+ * Checks if we have "pkexec" (polkit) utility available...
  * Returns false if not!
  */
 bool MainWindow::isSUAvailable()
 {
-  if (UnixCommand::hasTheExecutable(ctn_QTSUDO))
+  if (UnixCommand::hasTheExecutable(ctn_PKEXEC))
     return true;
   else
   {

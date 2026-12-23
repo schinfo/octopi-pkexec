@@ -232,6 +232,10 @@ void PackageGroupModel::finishedClean(int exitCode, QProcess::ExitStatus)
 
   if(exitCode != 0)
   {
+    //pkexec: authentication dismissed or not authorized
+    if (exitCode == ctn_PKEXEC_DISMISSED || exitCode == ctn_PKEXEC_NOT_AUTHORIZED)
+      WMHelper::showPkexecError(exitCode);
+
     //process failed, return to main window
     m_refreshButton->setEnabled(true);
     m_cleanButton->setEnabled(true);

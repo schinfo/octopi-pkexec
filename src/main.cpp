@@ -42,9 +42,9 @@ int main(int argc, char *argv[])
     return (-2);
   }
 
-  if (UnixCommand::findExecutable(ctn_QTSUDO).isEmpty())
+  if (UnixCommand::findExecutable(ctn_PKEXEC).isEmpty())
   {
-    qDebug() << "Aborting octopi as 'qt-sudo' binary could not be found! [" << ctn_QTSUDO << "]";
+    qDebug() << "Aborting octopi as 'pkexec' binary (polkit) could not be found! [" << ctn_PKEXEC << "]";
     return (-3);
   }
 

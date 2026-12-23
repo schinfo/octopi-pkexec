@@ -1,5 +1,6 @@
 QT -= gui
 QT += core network
+LIBS += -lutil
 
 CONFIG += c++11 console
 CONFIG -= app_bundle
@@ -46,4 +47,7 @@ target.path = $$LIBDIR/octopi
 sources.files = $$SOURCES $$HEADERS *.pro
 sources.path = .
 
-INSTALLS += target
+polkit.path = $$PREFIX/share/polkit-1/actions
+polkit.files += org.octopi.helper.policy
+
+INSTALLS += target polkit

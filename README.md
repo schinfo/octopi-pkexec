@@ -1,5 +1,7 @@
 ## This is Octopi, a powerful Pacman/AUR front end using Qt libs.
 
+This is a fork of [aarnt/octopi](https://github.com/aarnt/octopi) that uses polkit's `pkexec` instead of `qt-sudo`.
+
 ![Main window](https://raw.githubusercontent.com/aarnt/octopi/master/octopi-mainwindow-dark2.png)
 ![Options dialog](https://raw.githubusercontent.com/aarnt/octopi/master/octopi-optionsdialog-dark2.png)
 ![Main window with qss](https://raw.githubusercontent.com/aarnt/octopi/master/octopi-mainwindow-with-qss.png)
@@ -25,7 +27,10 @@ Currently, 11 Linux distros are compatible with it
 You'll need:
  * [Alpm_octopi_utils](https://github.com/aarnt/alpm_octopi_utils/) library
  * A helper to execute pacman commands called "octphelper", available on "./helper" dir
- * A privilege escalation tool called [qt-sudo](https://github.com/aarnt/qt-sudo/) (at least version 2.3.0 if you run a Plasma session)
+ * [polkit](https://github.com/polkit-org/polkit) (provides "pkexec", used for privilege escalation)
+ * A running polkit authentication agent. Plasma, GNOME, Cinnamon, MATE, LXQt and XFCE start one automatically.
+   On plain window managers (i3, Openbox, Sway, Hyprland, ...) start one yourself, e.g. "polkit-gnome",
+   "lxqt-policykit" or "polkit-kde-agent"
  * qtermwidget package, in order to build Octopi with embedded terminal support
 
 ### To install Octopi using pacman
@@ -46,14 +51,8 @@ $ cd alpm_octopi_utils
 $ make
 # make install
 $ cd ..
-$ git clone https://github.com/aarnt/qt-sudo
-$ cd qt-sudo
-$ qmake6
-$ make
-# make install
-$ cd ..
-$ git clone https://github.com/aarnt/octopi
-$ cd octopi/helper
+$ git clone https://github.com/schinfo/Octopi-PKExec
+$ cd Octopi-PKExec/helper
 $ qmake6
 $ make
 # make install
@@ -102,8 +101,8 @@ $ sudo make install
 Next, build and install Octopi:
 
 ```
-$ git clone https://github.com/aarnt/octopi
-$ cd octopi
+$ git clone https://github.com/schinfo/Octopi-PKExec
+$ cd Octopi-PKExec
 $ mkdir build_dir && cd build_dir
 $ cmake -G "Unix Makefiles" .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
 $ make

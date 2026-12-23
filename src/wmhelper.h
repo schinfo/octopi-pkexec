@@ -44,10 +44,11 @@ public:
   static bool isCinnamonRunning();
   static bool isLuminaRunning();
   static QString getKDEOpenHelper();
-  static QString getOctopiSudoCommand();
   static QString getXFCEEditor();
   static QString getSUCommand();
   static QString getSUTool();
+  static void showPkexecError(int exitCode, const QString &fallbackMessage = QString());
+  static QString prepareRootFileForEditing(const QString &fileName);
   static void openFile(const QString& fileName); //fileName is Path + Name
   static void editFile(const QString& fileName , EditOptions opt = ectn_EDIT_AS_ROOT); //fileName is Path + Name
   static void openDirectory( const QString& dirName );

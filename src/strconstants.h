@@ -176,6 +176,10 @@ public:
   static QString getErrorNoSuCommand();
   static QString getErrorDbLock();
   static QString getYoullNeedSuFrontend();
+  static QString getPkexecDismissed();
+  static QString getPkexecNotAuthorized();
+  static QString getCouldNotReadFileAsRoot(const QString &fileName);
+  static QString getCouldNotSaveFileAsRoot(const QString &fileName);
   static QString getYoullNeedToInstallAURTool();
   static QString getDoYouWantToInstallYayTool();
   static QString getAURConnectionIsOK();

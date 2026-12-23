@@ -15,10 +15,11 @@ target_compile_definitions(octphelper PRIVATE QT_DEPRECATED_WARNINGS QT_USE_QSTR
 
 if (USE_QTERMWIDGET6)
   target_include_directories(octphelper PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${Qt6Core_INCLUDE_DIRS} ${Qt6Network_INCLUDE_DIRS})
-  target_link_libraries(octphelper PRIVATE Qt6::Core Qt6::Network)
+  target_link_libraries(octphelper PRIVATE Qt6::Core Qt6::Network util)
 else()
   target_include_directories(octphelper PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${Qt5Core_INCLUDE_DIRS} ${Qt5Network_INCLUDE_DIRS})
-  target_link_libraries(octphelper PRIVATE Qt5::Core Qt5::Network)
+  target_link_libraries(octphelper PRIVATE Qt5::Core Qt5::Network util)
 endif()
 
 install(TARGETS octphelper RUNTIME DESTINATION lib/octopi LIBRARY DESTINATION lib PUBLIC_HEADER DESTINATION include)
+install(FILES org.octopi.helper.policy DESTINATION share/polkit-1/actions)

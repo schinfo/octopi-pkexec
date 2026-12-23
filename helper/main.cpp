@@ -21,6 +21,7 @@
 #include "octopihelper.h"
 #include "../src/argumentlist.h"
 #include <unistd.h>
+#include <cstdlib>
 
 #include <QCoreApplication>
 #include <QTextStream>
@@ -51,6 +52,8 @@ int main(int argc, char *argv[])
 
   QCoreApplication a(argc, argv);
   unsetenv("TMPDIR");
+  //pkexec runs us with a clean environment, so let's set the terminal width pacman will use
+  setenv("COLUMNS", "132", 1);
 
   OctopiHelper helper;
 

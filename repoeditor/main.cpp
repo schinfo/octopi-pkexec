@@ -62,9 +62,9 @@ int main( int argc, char *argv[] )
     return (-2);
   }
 
-  if (UnixCommand::findExecutable(ctn_QTSUDO).isEmpty())
+  if (UnixCommand::findExecutable(ctn_PKEXEC).isEmpty())
   {
-    qDebug() << "Aborting Repository Editor as 'qt-sudo' binary could not be found! [" << ctn_QTSUDO << "]";
+    qDebug() << "Aborting Repository Editor as 'pkexec' binary (polkit) could not be found! [" << ctn_PKEXEC << "]";
     return (-3);
   }
 

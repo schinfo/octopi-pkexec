@@ -38,6 +38,7 @@ private:
   const QString ctn_PRE_SYSTEM_UPGRADE_SCRIPT = QStringLiteral("/usr/lib/octopi/pre-system-upgrade.sh");
   QProcess *m_process;
   QProcessEnvironment getProcessEnvironment();
+  int runInPseudoTerminal(const QString &shell, const QString &script, const QProcessEnvironment &env);
   QString m_suspiciousChars;
   QFile m_logFile;
 

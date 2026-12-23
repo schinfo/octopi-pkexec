@@ -42,7 +42,7 @@ optdepends=(
 _source_octopi() {
   _pkgsrc_octopi="$_pkgname-$pkgver"
   local _pkgext="tar.gz"
-  source+=("$_pkgsrc_octopi"::"git+https://github.com/aarnt/octopi.git")
+  source+=("$_pkgsrc_octopi"::"git+https://github.com/schinfo/Octopi-PKExec.git")
   sha256sums+=('SKIP')
 
   _build_octopi() (
@@ -102,7 +102,7 @@ package() {
   depends+=(
     'pacman'
     'pacman-contrib'
-    'qt-sudo' # AUR
+    'polkit' # provides pkexec (a polkit authentication agent must be running)
   )
 
   DESTDIR="$pkgdir" cmake --install build_octopi

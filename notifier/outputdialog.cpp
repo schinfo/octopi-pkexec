@@ -406,7 +406,7 @@ void OutputDialog::onCanStopTransaction(bool yesNo)
 /*
  * Kills all pacman processes
  *
- * Returns qt-sudo exit code
+ * Returns pkexec exit code
  */
 int OutputDialog::stopTransaction()
 {

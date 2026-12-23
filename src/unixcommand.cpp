@@ -877,6 +877,12 @@ void UnixCommand::execCommand(const QString &pCommand)
 
   p.start(WMHelper::getSUCommand(), sl);
   p.waitForFinished(-1);
+
+  //pkexec: authentication dismissed or not authorized
+  if (p.exitStatus() == QProcess::NormalExit &&
+      (p.exitCode() == ctn_PKEXEC_DISMISSED || p.exitCode() == ctn_PKEXEC_NOT_AUTHORIZED))
+    WMHelper::showPkexecError(p.exitCode());
+
   p.close();
 }
 
@@ -1016,30 +1022,6 @@ void UnixCommand::runCommandInTerminalAsNormalUser(const QStringList &commandLis
 }
 
 /*
- * Checks if qt-sudo is at least 2.4.1 version
- */
-bool UnixCommand::isSUCommandLatestVersion()
-{
-  bool res = true;
-  QString suCommand = WMHelper::getSUCommand();
-
-  QProcess p;
-  p.start(suCommand, QStringList() << QStringLiteral("--version"));
-  p.waitForFinished();
-
-  QString output = QString::fromUtf8(p.readAllStandardOutput());
-
-  if (output.contains(QStringLiteral("2.4.0")) ||
-      output.contains(QStringLiteral("2.3.0")) ||
-      output.contains(QStringLiteral("2.2.0")) ||
-      output.contains(QStringLiteral("2.0.1")) ||
-      output.contains(QStringLiteral("2.0.0")))
-    res = false;
-
-  return res;
-}
-
-/*
  * Executes the given command using QProcess async technology
  */
 void UnixCommand::executeCommand(const QString &pCommand)
@@ -1052,13 +1034,10 @@ void UnixCommand::executeCommand(const QString &pCommand)
   QString suCommand = WMHelper::getSUCommand();
   QStringList sl;
 
-  if (SettingsManager::getDarkModeEnabled() && isSUCommandLatestVersion())
-    sl << ctn_QTSUDO_PATAMS_DARK_MODE;
-
-  sl << ctn_QTSUDO_PARAMS;
+  //pkexec cleans the environment, so COLUMNS must be set inside the root shell
   sl << getShell();
   sl << QLatin1String("-c");
-  sl << pCommand;
+  sl << QLatin1String("export COLUMNS=132; ") + pCommand;
   m_process->start(suCommand, sl);
 }
 
@@ -1072,10 +1051,6 @@ void UnixCommand::executeCommandWithoutShell(const QString &pCommand)
   QString suCommand = WMHelper::getSUCommand();
   QStringList sl;
 
-  if (SettingsManager::getDarkModeEnabled() && isSUCommandLatestVersion())
-    sl << ctn_QTSUDO_PATAMS_DARK_MODE;
-
-  sl << ctn_QTSUDO_PARAMS;
   sl << pCommand;
   m_process->start(suCommand, sl);
 }
@@ -1097,10 +1072,6 @@ void UnixCommand::executeCommandWithSharedMemHelper(const QString &pCommand, QSh
 
   QStringList sl;
 
-  if (SettingsManager::getDarkModeEnabled() && isSUCommandLatestVersion())
-    sl << ctn_QTSUDO_PATAMS_DARK_MODE;
-
-  sl << ctn_QTSUDO_PARAMS;
   sl << ctn_OCTOPI_HELPER_PATH << QStringLiteral("-ts");
   m_process->start(WMHelper::getSUCommand(), sl);
 }
@@ -1204,7 +1175,7 @@ void UnixCommand::buildOctopiHelperCommandWithSharedMem(const QString &pCommand,
 }
 
 /*
- * Cancels the running process. Returns qt-sudo exit code.
+ * Cancels the running process. Returns pkexec exit code.
  */
 int UnixCommand::cancelProcess(QSharedMemory *sharedMem)
 {
@@ -1214,10 +1185,6 @@ int UnixCommand::cancelProcess(QSharedMemory *sharedMem)
   buildOctopiHelperCommandWithSharedMem(pCommand, sharedMem);
   QStringList sl;
 
-  if (SettingsManager::getDarkModeEnabled() && isSUCommandLatestVersion())
-    sl << ctn_QTSUDO_PATAMS_DARK_MODE;
-
-  sl << ctn_QTSUDO_PARAMS;
   sl << ctn_OCTOPI_HELPER_PATH << QStringLiteral("-ts");
   pacman.start(WMHelper::getSUCommand(), sl);
   pacman.waitForFinished(-1);

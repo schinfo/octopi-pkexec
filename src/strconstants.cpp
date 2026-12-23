@@ -716,7 +716,24 @@ QString StrConstants::getErrorDbLock(){
 }
 
 QString StrConstants::getYoullNeedSuFrontend(){
-  return QObject::tr("You'll need to install \"qt-sudo\" in order to use Octopi.");
+  return QObject::tr("You'll need to install \"polkit\" (pkexec) and run a polkit authentication agent in order to use Octopi.");
+}
+
+QString StrConstants::getPkexecDismissed(){
+  return QObject::tr("Authentication was cancelled.");
+}
+
+QString StrConstants::getPkexecNotAuthorized(){
+  return QObject::tr("Not authorized to perform this action. Make sure a polkit authentication agent "
+                     "(e.g. polkit-kde-agent, polkit-gnome or lxqt-policykit) is running.");
+}
+
+QString StrConstants::getCouldNotReadFileAsRoot(const QString &fileName){
+  return QObject::tr("Could not read \"%1\".").arg(fileName);
+}
+
+QString StrConstants::getCouldNotSaveFileAsRoot(const QString &fileName){
+  return QObject::tr("Could not save changes to \"%1\".").arg(fileName);
 }
 
 QString StrConstants::getYoullNeedToInstallAURTool()

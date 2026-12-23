@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  Polkit policy for Octopi's privileged helper.
+
+  Octopi, Octopi-Notifier and Octopi-CacheCleaner run every pacman transaction thru
+  "pkexec /usr/lib/octopi/octphelper -ts". This policy gives that call its own,
+  meaningful authentication message and keeps the authorization for a few minutes
+  (auth_admin_keep), so canceling a transaction or chaining actions does not ask
+  for the password again.
+-->
+<policyconfig>
+  <vendor>Octopi</vendor>
+  <vendor_url>https://tintaescura.com/projects/octopi/</vendor_url>
+  <icon_name>octopi</icon_name>
+
+  <action id="org.octopi.helper">
+    <description>Run Octopi package transactions</description>
+    <description xml:lang="de">Octopi-Paketvorgänge ausführen</description>
+    <description xml:lang="pt_BR">Executar transações de pacotes do Octopi</description>
+    <message>Authentication is required to install, upgrade or remove packages</message>
+    <message xml:lang="de">Zum Installieren, Aktualisieren oder Entfernen von Paketen ist eine Authentifizierung erforderlich</message>
+    <message xml:lang="pt_BR">É necessária autenticação para instalar, atualizar ou remover pacotes</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/octopi/octphelper</annotate>
+  </action>
+</policyconfig>

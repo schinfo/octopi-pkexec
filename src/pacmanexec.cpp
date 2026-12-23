@@ -96,7 +96,7 @@ bool PacmanExec::isDatabaseLocked()
 /*
  * Cancels the running pacman process using "killall pacman" and removing database lock file
  *
- * Returns qt-sudo exit code
+ * Returns pkexec exit code
  */
 int PacmanExec::cancelProcess()
 {
@@ -459,6 +459,8 @@ void PacmanExec::parsePacmanProcessOutput(const QString &output)
     msg.remove(QRegularExpression(QStringLiteral("libGL error.+")));
     msg.remove(QRegularExpression(QStringLiteral("qt5ct:.+")));
     msg.remove(QRegularExpression(QStringLiteral("(lxqt|octopi|qt)-sudo:.+")));
+    msg.remove(QRegularExpression(QStringLiteral("Error executing command as another user:.+")));
+    msg.remove(QRegularExpression(QStringLiteral("This incident has been reported\\.?")));
     msg.remove(QRegularExpression(QStringLiteral("qt.qpa.plugin:.+")));
     msg.remove(QRegularExpression(QStringLiteral("qt.qpa.xcb:.+")));
     msg.remove(QRegularExpression(QStringLiteral("qt.qpa.wayland.+")));
@@ -1030,6 +1032,17 @@ void PacmanExec::onFinished(int exitCode, QProcess::ExitStatus es)
   }
 
   if (m_processWasCanceled && PacmanExec::isDatabaseLocked()) exitCode = -1;
+
+  //pkexec special exit codes: authentication dialog dismissed or not authorized/no polkit agent
+  if (!m_processWasCanceled && es == QProcess::NormalExit)
+  {
+    if (exitCode == ctn_PKEXEC_DISMISSED)
+      prepareTextToPrint(QLatin1String("<br><b>") + StrConstants::getPkexecDismissed() + QLatin1String("</b><br>"),
+                         ectn_DONT_TREAT_STRING, ectn_DONT_TREAT_URL_LINK);
+    else if (exitCode == ctn_PKEXEC_NOT_AUTHORIZED)
+      prepareTextToPrint(QLatin1String("<br><b>") + StrConstants::getPkexecNotAuthorized() + QLatin1String("</b><br>"),
+                         ectn_DONT_TREAT_STRING, ectn_DONT_TREAT_URL_LINK);
+  }
 
   emit finished(exitCode, es);
 }

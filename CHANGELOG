@@ -1,4 +1,14 @@
 0.20.0 (dev)
+  ** WARNING ** => This fork no longer uses qt-sudo. Privilege escalation is now done thru
+    polkit's "pkexec". A polkit authentication agent must be running in your session.
+    The helper ships a polkit policy (org.octopi.helper) installed to
+    /usr/share/polkit-1/actions, which keeps the authorization for a few minutes.
+    Root files are now edited "sudoedit" style: a user owned copy is opened in the
+    editor and every saved change is written back using pkexec.
+    The helper runs transactions inside a pseudo terminal and forwards all output to
+    stderr (as qt-sudo did), so pacman output, download progress and hook messages
+    (reboot/rebuild hints) are shown in Octopi's output window.
+
   BugFix: Updated Categories session in octopi.desktop file (thanks to mescon).
   BugFix: After a pkg transaction other than an upgrade, reset the lists of outdated
     pacman and AUR packages.

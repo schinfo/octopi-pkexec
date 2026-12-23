@@ -70,9 +70,9 @@ int main( int argc, char *argv[] )
     return (-4);
   }
 
-  if (UnixCommand::findExecutable(ctn_QTSUDO).isEmpty())
+  if (UnixCommand::findExecutable(ctn_PKEXEC).isEmpty())
   {
-    qDebug() << "Aborting cache-cleaner as 'qt-sudo' binary could not be found! [" << ctn_QTSUDO << "]";
+    qDebug() << "Aborting cache-cleaner as 'pkexec' binary (polkit) could not be found! [" << ctn_PKEXEC << "]";
     return (-5);
   }
 

@@ -218,9 +218,14 @@ const int ctn_RUN_IN_TERMINAL(328);
 const QString ctn_NO_SU_COMMAND(QStringLiteral("none"));
 const QString ctn_ROOT_SH(QStringLiteral("/bin/sh -c "));
 
-const QString ctn_QTSUDO(QStringLiteral("qt-sudo"));
-const QString ctn_QTSUDO_PATAMS_DARK_MODE(QStringLiteral("--dark"));
-const QString ctn_QTSUDO_PARAMS(QStringLiteral("-d"));
+//Privilege escalation is done thru polkit's pkexec
+const QString ctn_PKEXEC(QStringLiteral("pkexec"));
+const QString ctn_PKEXEC_PATH(QStringLiteral("/usr/bin/pkexec"));
+const QString ctn_PKEXEC_CP(QStringLiteral("/usr/bin/cp"));
+const QString ctn_PKEXEC_CAT(QStringLiteral("/usr/bin/cat"));
+//pkexec exit codes
+const int ctn_PKEXEC_DISMISSED(126);       //User dismissed the authentication dialog
+const int ctn_PKEXEC_NOT_AUTHORIZED(127);  //Not authorized or no polkit authentication agent available
 
 const QString ctn_KDE_DESKTOP(QStringLiteral("kwin"));
 const QString ctn_KDE_X11_DESKTOP(QStringLiteral("kwin_x11"));

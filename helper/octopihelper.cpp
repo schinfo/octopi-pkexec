@@ -23,7 +23,16 @@
 
 #include <unistd.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <sys/ioctl.h>
 #include <dirent.h>
+#include <pty.h>
+#include <poll.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <termios.h>
+#include <errno.h>
+#include <vector>
 
 #include <QProcess>
 #include <QDir>
@@ -37,6 +46,7 @@
 #include <QFile>
 #include <QSettings>
 #include <QDateTime>
+#include <QFileInfo>
 
 QFile *OctopiHelper::m_temporaryFile = nullptr;
 
@@ -557,12 +567,202 @@ int OctopiHelper::executePkgTransactionWithSharedMem()
   out.flush();
   ftemp->close();
 
-  m_process->setProcessEnvironment(getProcessEnvironment());
-  m_process->start(getShell(), QStringList() << m_temporaryFile->fileName());
-  m_process->waitForStarted(-1);
-  m_process->waitForFinished(-1);
+  //pkexec hands us plain pipes, but Octopi only displays what arrives on stderr (that's how
+  //qt-sudo delivered it). So we run the transaction inside a pseudo terminal, just like
+  //qt-sudo did, and copy everything it prints to our stderr.
+  return runInPseudoTerminal(getShell(), m_temporaryFile->fileName(), getProcessEnvironment());
+}
 
-  return m_process->exitCode();
+/*
+ * Writes the whole buffer to the given file descriptor
+ */
+static void writeAll(int fd, const char *buf, ssize_t len)
+{
+  while (len > 0)
+  {
+    ssize_t w = ::write(fd, buf, static_cast<size_t>(len));
+    if (w < 0)
+    {
+      if (errno == EINTR) continue;
+      return;
+    }
+    buf += w;
+    len -= w;
+  }
+}
+
+/*
+ * Runs "shell script" inside a pseudo terminal (as qt-sudo used to do).
+ * Everything the transaction prints (pacman output, download progress, hook messages
+ * like "reboot required" or rebuild hints) is copied to our stderr, which is the channel
+ * Octopi reads and displays. Our stdin is forwarded to the transaction.
+ *
+ * Returns the exit code of the shell.
+ */
+int OctopiHelper::runInPseudoTerminal(const QString &shell, const QString &script, const QProcessEnvironment &env)
+{
+  //execve() needs an absolute path, but getShell() just returns a name like "bash" or "zsh"
+  QString shellExe = shell;
+  if (!shellExe.startsWith(QLatin1Char('/')))
+  {
+    const QStringList dirs = { QStringLiteral("/usr/bin"), QStringLiteral("/bin"),
+                               QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/sbin") };
+    shellExe.clear();
+    for (const QString &d : dirs)
+    {
+      const QString candidate = d + QLatin1Char('/') + shell;
+      if (QFileInfo(candidate).isExecutable())
+      {
+        shellExe = candidate;
+        break;
+      }
+    }
+  }
+  if (shellExe.isEmpty() || !QFileInfo(shellExe).isExecutable())
+    shellExe = QStringLiteral("/usr/bin/bash");
+
+  log(QLatin1String("Running in pseudo terminal with shell: ") + shellExe);
+
+  //Everything exec needs is prepared before forking
+  const QByteArray shellPath = shellExe.toLocal8Bit();
+  const QByteArray scriptPath = script.toLocal8Bit();
+
+  std::vector<QByteArray> envStorage;
+  const QStringList envList = env.toStringList();
+  for (const QString &e : envList)
+    envStorage.push_back(e.toLocal8Bit());
+
+  std::vector<char*> envp;
+  for (QByteArray &e : envStorage)
+    envp.push_back(e.data());
+  envp.push_back(nullptr);
+
+  std::vector<char*> argv;
+  argv.push_back(const_cast<char*>(shellPath.constData()));
+  argv.push_back(const_cast<char*>(scriptPath.constData()));
+  argv.push_back(nullptr);
+
+  struct winsize ws;
+  ws.ws_row = 50;
+  ws.ws_col = 132;
+  ws.ws_xpixel = 0;
+  ws.ws_ypixel = 0;
+
+  int master = -1;
+  pid_t pid = forkpty(&master, nullptr, nullptr, &ws);
+
+  if (pid < 0)
+  {
+    log(QLatin1String("octopi-helper[error]: forkpty failed, running without pseudo terminal"));
+
+    //Fallback: old behaviour, but send stdout to stderr so Octopi can still see it
+    m_process->setProcessChannelMode(QProcess::MergedChannels);
+    m_process->setProcessEnvironment(env);
+    m_process->start(shellExe, QStringList() << script);
+    m_process->waitForStarted(-1);
+    while (m_process->state() != QProcess::NotRunning)
+    {
+      m_process->waitForReadyRead(200);
+      QByteArray out = m_process->readAll();
+      if (!out.isEmpty()) writeAll(STDERR_FILENO, out.constData(), out.size());
+    }
+    QByteArray out = m_process->readAll();
+    if (!out.isEmpty()) writeAll(STDERR_FILENO, out.constData(), out.size());
+    return m_process->exitCode();
+  }
+
+  if (pid == 0)
+  {
+    //Child: stdin, stdout and stderr are now the pseudo terminal.
+    //Don't echo forwarded input back (qt-sudo also suppressed it)
+    struct termios tios;
+    if (tcgetattr(STDIN_FILENO, &tios) == 0)
+    {
+      tios.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+      tcsetattr(STDIN_FILENO, TCSANOW, &tios);
+    }
+
+    execve(argv[0], argv.data(), envp.data());
+
+    //Only reached if execve failed. Don't use 127, as Octopi would report it as a polkit problem
+    const char msg[] = "octphelper: could not start the shell for this transaction\n";
+    writeAll(STDERR_FILENO, msg, sizeof(msg) - 1);
+    _exit(125);
+  }
+
+  //Parent: copy pseudo terminal output to stderr and our stdin to the pseudo terminal.
+  //If Octopi goes away, writing to stderr must not kill us (and thus the running pacman).
+  signal(SIGPIPE, SIG_IGN);
+
+  bool stdinOpen = true;
+  bool childExited = false;
+  int status = 0;
+  char buf[4096];
+
+  for (;;)
+  {
+    //Child gone? Then drain what's left and stop, even if a background process
+    //(e.g. gpg-agent) still holds the pseudo terminal open
+    if (waitpid(pid, &status, WNOHANG) == pid)
+    {
+      childExited = true;
+      fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
+      ssize_t r;
+      while ((r = ::read(master, buf, sizeof(buf))) > 0 || (r < 0 && errno == EINTR))
+        if (r > 0) writeAll(STDERR_FILENO, buf, r);
+      break;
+    }
+
+    struct pollfd fds[2];
+    fds[0].fd = master;
+    fds[0].events = POLLIN;
+    fds[0].revents = 0;
+    fds[1].fd = STDIN_FILENO;
+    fds[1].events = POLLIN;
+    fds[1].revents = 0;
+
+    int n = poll(fds, stdinOpen ? 2 : 1, 200);
+    if (n < 0)
+    {
+      if (errno == EINTR) continue;
+      break;
+    }
+
+    if (fds[0].revents & (POLLIN | POLLHUP | POLLERR))
+    {
+      ssize_t r = ::read(master, buf, sizeof(buf));
+      if (r > 0)
+        writeAll(STDERR_FILENO, buf, r);
+      else if (r < 0 && errno == EINTR)
+        continue;
+      else
+        break; //EIO: all writers of the pseudo terminal are gone
+    }
+
+    if (stdinOpen && (fds[1].revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)))
+    {
+      ssize_t r = ::read(STDIN_FILENO, buf, sizeof(buf));
+      if (r > 0)
+        writeAll(master, buf, r);
+      else if (!(r < 0 && errno == EINTR))
+        stdinOpen = false;
+    }
+  }
+
+  while (!childExited && waitpid(pid, &status, 0) < 0)
+  {
+    if (errno != EINTR)
+    {
+      ::close(master);
+      return -1;
+    }
+  }
+
+  ::close(master);
+
+  if (WIFEXITED(status)) return WEXITSTATUS(status);
+  if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+  return -1;
 }
 
 bool OctopiHelper::isShellScript(const QString &filePath)

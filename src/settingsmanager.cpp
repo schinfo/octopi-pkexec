@@ -715,7 +715,7 @@ QString SettingsManager::readSUToolValue()
 
 QString SettingsManager::getSUTool()
 {
-  return ctn_QTSUDO;
+  return ctn_PKEXEC;
 }
 
 bool SettingsManager::getShowGroupsPanel()

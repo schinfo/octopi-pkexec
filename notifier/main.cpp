@@ -58,9 +58,9 @@ int main(int argc, char *argv[])
     return (-3);
   }
 
-  if (UnixCommand::findExecutable(ctn_QTSUDO).isEmpty())
+  if (UnixCommand::findExecutable(ctn_PKEXEC).isEmpty())
   {
-    qDebug() << "Aborting notifier as 'qt-sudo' binary could not be found! [" << ctn_QTSUDO << "]";
+    qDebug() << "Aborting notifier as 'pkexec' binary (polkit) could not be found! [" << ctn_PKEXEC << "]";
     return (-4);
   }
 

@@ -30,6 +30,14 @@
 #include <QMessageBox>
 #include <QDesktopServices>
 #include <QUrl>
+#include <QFile>
+#include <QFileInfo>
+#include <QDir>
+#include <QTemporaryDir>
+#include <QFileSystemWatcher>
+#include <QTimer>
+#include <QCryptographicHash>
+#include <memory>
 
 /*
  * This class is a helper to abstract some Desktop Environments services for Octopi.
@@ -224,34 +232,14 @@ QString WMHelper::getXFCEEditor()
 }
 
 /*
- * Retrieves the OctopiSudo command...
- */
-QString WMHelper::getOctopiSudoCommand()
-{
-  QString result = UnixCommand::findExecutable(ctn_QTSUDO);
-  result += QStringLiteral(" ");
-
-  if (SettingsManager::getDarkModeEnabled() && UnixCommand::isSUCommandLatestVersion())
-  {
-    result += ctn_QTSUDO_PATAMS_DARK_MODE + QStringLiteral(" ") + ctn_QTSUDO_PARAMS;
-  }
-  else
-  {
-    result += ctn_QTSUDO_PARAMS;
-  }
-
-  return result;
-}
-
-/*
- * The generic SU get method. It retrieves the SU you have installed in your system!
+ * The generic SU get method. It retrieves the privilege escalation tool (pkexec) path!
  */
 QString WMHelper::getSUCommand()
 {
-  QString qtSudoPath = UnixCommand::findExecutable(ctn_QTSUDO);
+  QString pkexecPath = UnixCommand::findExecutable(ctn_PKEXEC);
 
-  if (!qtSudoPath.isEmpty() && QFile::exists(qtSudoPath)){
-    return qtSudoPath;
+  if (!pkexecPath.isEmpty() && QFile::exists(pkexecPath)){
+    return pkexecPath;
   }
 
   return ctn_NO_SU_COMMAND;
@@ -262,13 +250,129 @@ QString WMHelper::getSUCommand()
  */
 QString WMHelper::getSUTool()
 {
-  QString qtSudoPath = UnixCommand::findExecutable(ctn_QTSUDO);
+  QString pkexecPath = UnixCommand::findExecutable(ctn_PKEXEC);
 
-  if (!qtSudoPath.isEmpty() && QFile::exists(qtSudoPath)){
-    return qtSudoPath;
+  if (!pkexecPath.isEmpty() && QFile::exists(pkexecPath)){
+    return pkexecPath;
   }
 
   return QLatin1String("");
+}
+
+/*
+ * Shows a message box for pkexec's special exit codes (126 = dismissed, 127 = not authorized)
+ */
+void WMHelper::showPkexecError(int exitCode, const QString &fallbackMessage)
+{
+  QString msg;
+
+  if (exitCode == ctn_PKEXEC_DISMISSED)
+    msg = StrConstants::getPkexecDismissed();
+  else if (exitCode == ctn_PKEXEC_NOT_AUTHORIZED)
+    msg = StrConstants::getPkexecNotAuthorized();
+  else
+    msg = fallbackMessage;
+
+  if (!msg.isEmpty())
+    QMessageBox::warning(qApp->activeWindow(), StrConstants::getApplicationName(), msg);
+}
+
+/*
+ * Prepares a user owned copy of a root file to be edited (just like "sudoedit" does).
+ *
+ * pkexec removes DISPLAY/XAUTHORITY/WAYLAND_DISPLAY from the environment, so graphical
+ * editors can't be run as root. Instead, the file is copied into a private temp dir,
+ * edited as the normal user and every saved change is written back with "pkexec cp".
+ *
+ * Returns the path of the temp copy or an empty string on failure.
+ */
+QString WMHelper::prepareRootFileForEditing(const QString &fileName)
+{
+  QFileInfo fi(fileName);
+  QByteArray content;
+
+  //Most config files are world readable, so let's try without credentials first
+  QFile src(fileName);
+  if (src.open(QIODevice::ReadOnly))
+  {
+    content = src.readAll();
+    src.close();
+  }
+  else
+  {
+    QProcess cat;
+    cat.start(ctn_PKEXEC_PATH, QStringList() << ctn_PKEXEC_CAT << QStringLiteral("--") << fileName);
+    cat.waitForFinished(-1);
+
+    if (cat.exitStatus() != QProcess::NormalExit || cat.exitCode() != 0)
+    {
+      showPkexecError(cat.exitCode(), StrConstants::getCouldNotReadFileAsRoot(fileName));
+      return QString();
+    }
+
+    content = cat.readAllStandardOutput();
+  }
+
+  QTemporaryDir *tempDir = new QTemporaryDir(QDir::tempPath() + QStringLiteral("/octopi-edit-XXXXXX"));
+  if (!tempDir->isValid())
+  {
+    delete tempDir;
+    return QString();
+  }
+
+  const QString tempFile = tempDir->path() + QLatin1Char('/') + fi.fileName();
+  QFile dst(tempFile);
+  if (!dst.open(QIODevice::WriteOnly | QIODevice::Truncate) || dst.write(content) != content.size())
+  {
+    dst.close();
+    delete tempDir;
+    return QString();
+  }
+  dst.close();
+
+  //Everything below lives until the application quits
+  QFileSystemWatcher *watcher = new QFileSystemWatcher(qApp);
+  watcher->addPath(tempFile);
+  watcher->addPath(tempDir->path());
+
+  QTimer *debounce = new QTimer(watcher);
+  debounce->setSingleShot(true);
+  debounce->setInterval(500);
+
+  auto lastHash = std::make_shared<QByteArray>(QCryptographicHash::hash(content, QCryptographicHash::Sha256));
+
+  QObject::connect(debounce, &QTimer::timeout, watcher, [watcher, tempFile, fileName, lastHash]()
+  {
+    QFile f(tempFile);
+    if (!f.exists()) return;
+
+    //Many editors save by renaming a new file over the old one, so we must watch it again
+    if (!watcher->files().contains(tempFile)) watcher->addPath(tempFile);
+
+    if (!f.open(QIODevice::ReadOnly)) return;
+    QByteArray data = f.readAll();
+    f.close();
+
+    QByteArray hash = QCryptographicHash::hash(data, QCryptographicHash::Sha256);
+    if (hash == *lastHash) return;
+
+    //"cp" over an existing file keeps its owner and permissions
+    QProcess cp;
+    cp.start(ctn_PKEXEC_PATH, QStringList() << ctn_PKEXEC_CP << QStringLiteral("--") << tempFile << fileName);
+    cp.waitForFinished(-1);
+
+    if (cp.exitStatus() == QProcess::NormalExit && cp.exitCode() == 0)
+      *lastHash = hash;
+    else
+      showPkexecError(cp.exitCode(), StrConstants::getCouldNotSaveFileAsRoot(fileName));
+  });
+
+  auto restart = [debounce](const QString &) { debounce->start(); };
+  QObject::connect(watcher, &QFileSystemWatcher::fileChanged, debounce, restart);
+  QObject::connect(watcher, &QFileSystemWatcher::directoryChanged, debounce, restart);
+  QObject::connect(qApp, &QCoreApplication::aboutToQuit, watcher, [tempDir]() { delete tempDir; });
+
+  return tempFile;
 }
 
 /*
@@ -458,8 +562,13 @@ void WMHelper::editFile(const QString& fileName, EditOptions opt)
   }
   else if (!p.isEmpty())
   {
+    //Root files are edited thru a user owned copy which is written back using pkexec
+    QString tempFile = prepareRootFileForEditing(fileName);
+    if (tempFile.isEmpty()) return;
+
     QStringList params = p.split(QStringLiteral(" "), Qt::SkipEmptyParts);
-    process->startDetached(getSUCommand(), params);
+    QStringList fn;
+    process->startDetached(params.at(0), fn << tempFile);
   }
 }
 
